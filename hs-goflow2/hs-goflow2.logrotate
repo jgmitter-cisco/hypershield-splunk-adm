@@ -1,0 +1,9 @@
+@OUT@ {
+    size 500M
+    rotate 4
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

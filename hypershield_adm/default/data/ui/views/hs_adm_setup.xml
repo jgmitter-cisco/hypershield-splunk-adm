@@ -1,0 +1,45 @@
+<form version="1.1" theme="dark" script="hs_adm_setup.js" stylesheet="hs_adm_setup.css">
+  <label>Setup</label>
+  <description>Connect the context sources. Secrets are stored encrypted in Splunk (storage/passwords, realm hypershield_adm).</description>
+  <row>
+    <panel>
+      <html><div id="hs-setup"></div></html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Data checks</title>
+      <table>
+        <search>
+          <query>| makeresults
+| eval check="IPFIX records (last 15 min)"
+| append [search `hs_adm_flow_index` earliest=-15m | stats count AS value | eval check="IPFIX records (last 15 min)"]
+| append [search `hs_adm_summary_index` earliest=-24h | stats count AS value | eval check="Edge summary rows (last 24 h)"]
+| append [search `hs_adm_policy_logs` earliest=-15m | stats count AS value | eval check="DPU policy logs (last 15 min)"]
+| append [| inputlookup hs_nog_members | stats dc(nog) AS value | eval check="NOGs in lookup"]
+| append [| inputlookup hs_ip_names | stats count AS value | eval check="NetBox names in lookup"]
+| where isnotnull(value) | table check value</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+          <refresh>60s</refresh>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+    <panel>
+      <title>Context refresh log</title>
+      <table>
+        <search>
+          <query>index=hypershield_adm sourcetype=hs:adm:refresh | head 20 | table _time status trigger stage nog_source nogs nog_rows netbox_names app_map_rows message duration_s</query>
+          <earliest>-7d</earliest>
+          <latest>now</latest>
+          <refresh>30s</refresh>
+        </search>
+        <option name="drilldown">none</option>
+        <format type="color" field="status">
+          <colorPalette type="map">{"ok":#1A7F37,"error":#CF222E}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+</form>

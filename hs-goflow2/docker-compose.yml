@@ -1,0 +1,17 @@
+# Container alternative to install.sh. Splunk must read the same host file (/var/log/goflow2/flows.json).
+#   docker compose up -d
+services:
+  goflow2:
+    image: netsampler/goflow2:v2.2.7
+    restart: unless-stopped
+    ports:
+      - "4739:4739/udp"
+    volumes:
+      - ./mapping.yaml:/etc/goflow2/mapping.yaml:ro
+      - /var/log/goflow2:/var/log/goflow2
+    command:
+      - -listen=netflow://0.0.0.0:4739
+      - -mapping=/etc/goflow2/mapping.yaml
+      - -format=json
+      - -transport=file
+      - -transport.file=/var/log/goflow2/flows.json

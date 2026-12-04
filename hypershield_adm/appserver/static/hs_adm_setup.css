@@ -1,0 +1,15 @@
+#hs-setup { font-size: 13px; color: #e1e6eb; max-width: 1100px; }
+#hs-setup fieldset { border: 1px solid #2b3846; border-radius: 8px; padding: 12px 16px 6px; margin: 0 0 14px; }
+#hs-setup legend { padding: 0 6px; font-weight: 600; color: #8fb3d1; }
+#hs-setup .row { display: flex; align-items: center; gap: 10px; margin: 0 0 9px; }
+#hs-setup .row label { width: 230px; flex: none; color: #c3cbd4; }
+#hs-setup .row input[type=text], #hs-setup .row input[type=password], #hs-setup .row select, #hs-setup textarea {
+  flex: 1; background: #11171d; color: #e1e6eb; border: 1px solid #3c4a5a; border-radius: 4px; padding: 6px 8px; }
+#hs-setup textarea { min-height: 90px; font-family: monospace; }
+#hs-setup .hint { color: #8a95a1; font-size: 12px; margin: -4px 0 10px 240px; }
+#hs-setup .actions { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+#hs-setup button { background: #1f2a36; color: #e1e6eb; border: 1px solid #3c4a5a; border-radius: 4px; padding: 7px 16px; cursor: pointer; }
+#hs-setup button.primary { background: #0877a6; border-color: #0877a6; color: #fff; }
+#hs-setup .msg { font-size: 12px; } #hs-setup .msg.ok { color: #3fb950; } #hs-setup .msg.err { color: #f05a5a; }
+#hs-setup .src { display: none; } #hs-setup .src.on { display: block; }
+#hs-setup input::placeholder, #hs-setup textarea::placeholder { color: #5f6b78; font-style: italic; opacity: 1; }

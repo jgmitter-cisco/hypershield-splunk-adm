@@ -1,0 +1,5 @@
+<nav search_view="search" color="#0877a6">
+  <view name="hs_adm_map" default="true" />
+  <view name="hs_adm_setup" />
+  <view name="search" />
+</nav>

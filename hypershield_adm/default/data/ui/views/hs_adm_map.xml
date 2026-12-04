@@ -1,0 +1,26 @@
+<form version="1.1" theme="dark" script="hs_adm_map.js" stylesheet="hs_adm_map.css">
+  <label>ADM Map</label>
+  <description>Application dependency map from Smart Switch DPU IPFIX and DPU policy logs, grouped by Hypershield network object groups.</description>
+  <fieldset submitButton="false" autoRun="true">
+    <input type="time" token="tr">
+      <label>Time</label>
+      <default><earliest>-24h@h</earliest><latest>now</latest></default>
+    </input>
+    <input type="dropdown" token="vrf">
+      <label>VRF</label>
+      <choice value="*">All</choice>
+      <default>*</default>
+      <fieldForLabel>vrf_name</fieldForLabel>
+      <fieldForValue>vrf_name</fieldForValue>
+      <search>
+        <query>`hs_adm_summary_index` | stats count BY vrf_name | sort vrf_name</query>
+        <earliest>$tr.earliest$</earliest><latest>$tr.latest$</latest>
+      </search>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <html><div id="hs-adm"></div></html>
+    </panel>
+  </row>
+</form>

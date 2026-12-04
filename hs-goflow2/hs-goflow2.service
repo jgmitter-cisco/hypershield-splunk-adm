@@ -1,0 +1,19 @@
+[Unit]
+Description=goflow2 IPFIX collector for Hypershield ADM
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nobody
+Group=@GROUP@
+ExecStart=/usr/local/bin/goflow2 -listen "netflow://0.0.0.0:@PORT@" -mapping /etc/goflow2/mapping.yaml -format json -transport file -transport.file @OUT@
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=@DIR@
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

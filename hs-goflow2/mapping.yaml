@@ -1,0 +1,55 @@
+# goflow2 field mapping for Cisco Smart Switch DPU IPFIX.
+# Adds VRF name (IE 236), flow ID (IE 148), biflow direction (IE 239) and the Pensando policy UID (PEN 51886, IE 8).
+formatter:
+  fields:
+    - type
+    - time_received_ns
+    - sequence_num
+    - sampler_address
+    - observation_domain_id
+    - time_flow_start_ns
+    - time_flow_end_ns
+    - bytes
+    - packets
+    - etype
+    - proto
+    - src_addr
+    - dst_addr
+    - src_port
+    - dst_port
+    - icmp_type
+    - icmp_code
+    - ip_tos
+    - vlan_id
+    - forwarding_status
+    - bi_flow_direction
+    - vrf_name
+    - policy_uid
+    - flow_id
+  protobuf:
+    - name: bi_flow_direction
+      index: 41
+      type: varint
+    - name: vrf_name
+      index: 1001
+      type: string
+    - name: policy_uid
+      index: 1002
+      type: varint
+    - name: flow_id
+      index: 1003
+      type: varint
+  render:
+    vrf_name: string
+ipfix:
+  mapping:
+    - field: 239
+      destination: bi_flow_direction
+    - field: 236
+      destination: vrf_name
+    - field: 148
+      destination: flow_id
+    - field: 8
+      pen: 51886
+      penprovided: true
+      destination: policy_uid
