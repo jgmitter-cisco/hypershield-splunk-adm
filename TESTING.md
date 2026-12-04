@@ -6,7 +6,7 @@ Tested on 2026-12-04 in three places:
 |---|---|---|
 | Linux workspace, headless Chromium | Unit tests and browser tests of the map and the Policy tab in a harness that imitates Splunk Web | All pass |
 | Splunk Enterprise 10.6.2.5 in a container on an Apple Silicon Mac | Install, upgrade from 1.0.0, Setup, context refresh, map, Policy tab, drafts, downloads, a read-only user | All pass, after the fixes listed below |
-| Splunk AppInspect 4.4.0, precert mode | Tags cloud, private_victoria and private_classic | No failures, no errors (build 13; build 14 still to run) |
+| Splunk AppInspect 4.4.0, precert mode | Tags cloud, private_victoria and private_classic | No failures, no errors |
 
 No Hypershield deployment was available, so the Hypershield side (telemetry export, the REST API, policy upload) was not tested. See [Not tested](#not-tested).
 
@@ -144,8 +144,11 @@ Splunk AppInspect 4.4.0, `--mode precert`, run with `demo/appinspect.sh`.
 | 1.1.0, build 13 | cloud | 0 | 0 | 4 | 1 | 137 |
 | 1.1.0, build 13 | private_victoria | 0 | 0 | 4 | 1 | 136 |
 | 1.1.0, build 13 | private_classic | 0 | 0 | 4 | 1 | 137 |
+| 1.1.0, build 14 | cloud | 0 | 0 | 4 | 1 | 137 |
+| 1.1.0, build 14 | private_victoria | 0 | 0 | 4 | 1 | 136 |
+| 1.1.0, build 14 | private_classic | 0 | 0 | 4 | 1 | 137 |
 
-The 1.0.0 failure is `check_scripted_inputs_python_required`: the scripted input did not set `python.required`. Build 13 added `hs_adm_pdf.js`, and no check flags it. Build 14 changes only how the time range is written, and has not been through AppInspect yet.
+The 1.0.0 failure is `check_scripted_inputs_python_required`: the scripted input did not set `python.required`. Build 13 added `hs_adm_pdf.js`, and no check flags it. Build 14, the release in `dist/`, gives the same result.
 
 The warnings that remain need no change:
 
