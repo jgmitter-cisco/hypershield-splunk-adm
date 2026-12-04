@@ -1,4 +1,4 @@
-# Test report for hypershield_adm 1.1.0 (build 13)
+# Test report for hypershield_adm 1.1.0 (build 14)
 
 Tested on 2026-12-04 in three places:
 
@@ -6,7 +6,7 @@ Tested on 2026-12-04 in three places:
 |---|---|---|
 | Linux workspace, headless Chromium | Unit tests and browser tests of the map and the Policy tab in a harness that imitates Splunk Web | All pass |
 | Splunk Enterprise 10.6.2.5 in a container on an Apple Silicon Mac | Install, upgrade from 1.0.0, Setup, context refresh, map, Policy tab, drafts, downloads, a read-only user | All pass, after the fixes listed below |
-| Splunk AppInspect 4.4.0, precert mode | Tags cloud, private_victoria and private_classic | No failures, no errors (build 12; build 13 still to run) |
+| Splunk AppInspect 4.4.0, precert mode | Tags cloud, private_victoria and private_classic | No failures, no errors (build 13; build 14 still to run) |
 
 No Hypershield deployment was available, so the Hypershield side (telemetry export, the REST API, policy upload) was not tested. See [Not tested](#not-tested).
 
@@ -76,6 +76,7 @@ The browser test loads modules the way stock require.js does, and ends with zero
   * A rule with 900 ports continues on the next page.
   * Names with emoji and Chinese characters print as "?", and parentheses and backslashes survive.
   * Port labels and the commas between them never break across lines.
+* The time range and the generation time on page 1 carry their time zones.
 
 **Context refresh**
 * A 1.0.0 CSV without the namespace column still loads.
@@ -115,9 +116,18 @@ Build 12, with the fixes from the second review, was then installed over build 1
 | Details panel | A click on a node reopened the hidden panel without changing the remembered choice |
 | HTTP errors | Only Splunk Web's own three 404s for `conf-limits/structured_data_service` |
 
-Build 13 adds the PDF report and prints the map and the policy together. Its live check on this Splunk is still to come; the harness results above cover it.
+Builds 13 and 14 add the PDF report and print the map and the policy together. Build 13 was installed with `demo/load-demo-data.sh`; build 14 went in through the same REST call (`POST /services/apps/local`, `update=true`), without a restart:
 
-Screenshots from this run are in `docs/screenshots/`: the 1.0.0 map, the 1.1.0 map, the map with the Details panel hidden, the Policy tab, the print layout and the read-only user's Save message.
+| Check | Result |
+|---|---|
+| Static files | Loaded from `/en-US/static/@b07ce3b48d58-14/app/hypershield_adm/`, including `hs_adm_pdf.js` |
+| PDF report from the map | A valid PDF (qpdf): 6 US Letter landscape pages, with the map as a 3220 x 1372 JPEG. It holds the saved draft invoice-zero-trust with its 13 rules, the checks, the 3 proposed NOGs and the YAML appendix |
+| PDF report from the Policy tab | The same 6-page report |
+| Time zones on page 1 (build 14) | "Map data from 2026-12-03 19:00 to 2026-12-04 19:03 UTC+00:00 · generated 2026-12-04 14:03 UTC-05:00 by admin" |
+| Export ‣ Print, with the print styles applied | The map, then the policy from a new page with all 13 rules. The combined layout is gone again after printing |
+| Downloads in the desktop app's browser | Every PDF report reached the Downloads folder. One took a few seconds to appear |
+
+Screenshots from this run are in `docs/screenshots/`: the 1.0.0 map, the 1.1.0 map, the map with the Details panel hidden, the Policy tab, the print layout, the read-only user's Save message, and the first two pages of a build 14 PDF report.
 
 ## AppInspect
 
@@ -131,8 +141,11 @@ Splunk AppInspect 4.4.0, `--mode precert`, run with `demo/appinspect.sh`.
 | 1.1.0, build 12 | cloud | 0 | 0 | 4 | 1 | 137 |
 | 1.1.0, build 12 | private_victoria | 0 | 0 | 4 | 1 | 136 |
 | 1.1.0, build 12 | private_classic | 0 | 0 | 4 | 1 | 137 |
+| 1.1.0, build 13 | cloud | 0 | 0 | 4 | 1 | 137 |
+| 1.1.0, build 13 | private_victoria | 0 | 0 | 4 | 1 | 136 |
+| 1.1.0, build 13 | private_classic | 0 | 0 | 4 | 1 | 137 |
 
-The 1.0.0 failure is `check_scripted_inputs_python_required`: the scripted input did not set `python.required`. Build 13, which adds `hs_adm_pdf.js`, has not been through AppInspect yet.
+The 1.0.0 failure is `check_scripted_inputs_python_required`: the scripted input did not set `python.required`. Build 13 added `hs_adm_pdf.js`, and no check flags it. Build 14 changes only how the time range is written, and has not been through AppInspect yet.
 
 The warnings that remain need no change:
 
@@ -191,6 +204,9 @@ Found by the second review, of the map features:
 Found by the new tests while the PDF report was built:
 * Blank lines in wrapped text were lost.
 * A comma between two port labels could start the next line.
+
+Found by reading the report from the live Splunk:
+* Page 1 gave the map's time range without a time zone, next to a generation time with one (18:59 beside 13:59 UTC-05:00). Build 14 writes the zone for both. The map's print heading and the SVG title now carry it too.
 
 The second review's probes still flag two behaviours, both deliberate:
 * **Policy YAML while the KV store is down** opens the tab and shows why before you download, instead of downloading at once. Without the store, the saved draft cannot be read, and fresh rules could differ from it.

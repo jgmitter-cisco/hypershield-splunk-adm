@@ -139,7 +139,7 @@ async function main() {
     var x = cp.spawnSync('python3', ['-I', '-c', 'import sys, xml.etree.ElementTree as E; r = E.parse(sys.argv[1]).getroot(); ' +
       'ns = "{http://www.w3.org/2000/svg}"; print(r.tag, r.get("viewBox"), r.find(ns + "title").text, len(r.findall(".//" + ns + "text")))', svg.path], { encoding: 'utf8' });
     eq(x.status, 0, 'SVG parses: ' + x.stderr);
-    ok(/^\{http:\/\/www\.w3\.org\/2000\/svg\}svg 0 0 \d+ \d+ ADM Map · Application invoice · VRF prod · 2026-11-27 14:00 to 2026-12-04 14:00 \d+$/.test(x.stdout.trim()), 'SVG root, title and text: ' + x.stdout.trim());
+    ok(/^\{http:\/\/www\.w3\.org\/2000\/svg\}svg 0 0 \d+ \d+ ADM Map · Application invoice · VRF prod · 2026-11-27 14:00 to 2026-12-04 14:00 UTC\+00:00 \d+$/.test(x.stdout.trim()), 'SVG root, title and text: ' + x.stdout.trim());
     ok(svg.text.indexOf('edge-hit') < 0, 'no click targets');
     ok(/<rect[^>]*class="node-box"[^>]*style="[^"]*fill:\s*rgb\(27, 79, 114\)/.test(svg.text), 'NOG box colour written onto the element');
     ok(svg.text.indexOf('>invoice-app-lb<') > 0, 'node label present');
@@ -163,7 +163,7 @@ async function main() {
         svgFits: Math.round(svg.getBoundingClientRect().width) <= Math.round(document.querySelector('.hsadm-canvas').getBoundingClientRect().width) };
     });
     eq(st, { harnessChrome: false, toolbar: false, legend: true, side: false,
-      head: 'ADM Map · Application invoice · VRF prod · 2026-11-27 14:00 to 2026-12-04 14:00', svgFits: true }, 'print layout');
+      head: 'ADM Map · Application invoice · VRF prod · 2026-11-27 14:00 to 2026-12-04 14:00 UTC+00:00', svgFits: true }, 'print layout');
     await page.pdf({ path: path.join(OUT, 'e2e-print-map.pdf'), printBackground: true, preferCSSPageSize: true });
     } finally {
       await page.emulateMedia({ media: 'screen' });
@@ -200,6 +200,8 @@ async function main() {
     ok(new RegExp('\\s' + size[0] * 2 + '\\s+' + size[1] * 2 + '\\s').test(f.images[0]), 'the map at twice its size: ' + f.images[0]);
     var p1 = f.text(1), all = f.text();
     ok(p1.indexOf('ADM report \u00b7 Application invoice \u00b7 VRF prod') >= 0 && /In this report/.test(p1), 'title and contents on page 1');
+    ok(/Map data from 2026-11-27 14:00 to 2026-12-04 14:00 UTC\+00:00 \u00b7 generated \d{4}-\d\d-\d\d \d\d:\d\d UTC[+-]\d\d:\d\d by alice/.test(p1),
+      'time range and generation time with their zones: ' + (/Map data from[^\n]*/.exec(p1) || [''])[0]);
     ['Policy invoice-allow', '14 rules to export', 'Checks', 'Rule 6: TCP 51544', 'Proposed network object groups', 'invoice-clients (new)',
       '10.40.9.15 (backup01)', 'Catch-all: the Hypershield default', 'Appendix: request body for POST /api/hs/v1/policies', 'name: invoice-allow'].forEach(function (t) {
       ok(all.indexOf(t) >= 0, 'the report has ' + t);

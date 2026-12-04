@@ -232,6 +232,11 @@ goflow2 can decode a record only after it has received the template for it, so e
 
 ![The map with the Details panel hidden](docs/screenshots/live-02-map-details-hidden.png)
 
+The first two pages of a PDF report from Splunk 10.6.2.5:
+
+![PDF report, page 1: the map, legend and contents](docs/screenshots/live-06-pdf-report-map.png)
+![PDF report, page 2: the policy summary, checks and rules](docs/screenshots/live-07-pdf-report-policy.png)
+
 ## Build a policy
 
 Pick an application, a VRF and a time range on ADM Map, then open the Policy tab. Choose a time range long enough to catch weekly and monthly jobs such as backups, since a dependency that never ran in the range gets no rule.

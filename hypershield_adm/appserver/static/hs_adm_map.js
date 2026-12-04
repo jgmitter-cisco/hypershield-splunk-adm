@@ -572,6 +572,14 @@ require([
     var m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(String(s || ''));
     return m ? m[1] + ' ' + m[2] : String(s || '');
   }
+  // The time range of the map on screen with its time zone, as the Policy tab writes it:
+  // "2026-11-27 14:00 to 2026-12-04 14:00 UTC+00:00".
+  function rangeText() {
+    var a = state.range.from, b = state.range.to;
+    if (!a || !b) return '';
+    function zone(x) { var m = /(Z|[+-]\d\d:\d\d)$/.exec(String(x)); return m ? (m[1] === 'Z' ? ' UTC' : ' UTC' + m[1]) : ''; }
+    return shortIso(a) + ' to ' + shortIso(b) + (zone(a) === zone(b) ? zone(b) : '');
+  }
   // The VRF of the rows on screen, which is the VRF input's value when their search started: after a failed or
   // running search, the input already shows the next VRF.
   function drawnVrf() { return state.rowsVrf == null ? vrfToken() : state.rowsVrf; }
@@ -579,7 +587,7 @@ require([
     var app = !state.app || state.app === ALL ? 'All applications' : 'Application ' + state.app;
     var v = drawnVrf();
     var vrf = v === '*' ? 'all VRFs' : 'VRF ' + v;
-    var range = state.range.from && state.range.to ? shortIso(state.range.from) + ' to ' + shortIso(state.range.to) : '';
+    var range = rangeText();
     return 'ADM Map · ' + app + ' · ' + vrf + (range ? ' · ' + range : '');
   }
   function slug(s) { return String(s || '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'all'; }
@@ -683,7 +691,7 @@ require([
       if (err) { done(err); return; }
       var meta = { app: !state.app || state.app === ALL ? 'All applications' : 'Application ' + state.app,
         vrf: drawnVrf() === '*' ? 'all VRFs' : 'VRF ' + drawnVrf(),
-        range: state.range.from && state.range.to ? shortIso(state.range.from) + ' to ' + shortIso(state.range.to) : 'the selected time range',
+        range: rangeText() || 'the selected time range',
         fileBase: fileBase('adm-report-'), image: null };
       if (!c) { done(null, meta); return; }
       try {
