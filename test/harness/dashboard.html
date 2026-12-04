@@ -1,0 +1,236 @@
+<!doctype html>
+<!--
+  Imitation of a Splunk Simple XML dark-theme dashboard page for headless tests.
+  Query parameters:
+    static=<URL path of the app's appserver/static dir>   (required)
+    script=<dashboard script file name>                     (default hs_adm_map.js)
+    css=<comma-separated css file names in that dir>       (missing files are skipped)
+    fixtures=<URL path of the fixture JS>
+    mount=<id of the root div>                              (default hs-adm)
+    title=<dashboard title>, description=<text>            (optional, cosmetic)
+  Load order: css, splunk_mock.js, fixtures, then the dashboard script as a plain script tag.
+  window.__HS_HARNESS__.done turns true when that sequence has finished (ok tells if it worked).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADM Map | Splunk</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #171d21; color: #c3cbd4; min-height: 100vh;
+    font-family: "Splunk Platform Sans", "Proxima Nova", Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 12px; line-height: 1.4;
+  }
+  .hs-splunkbar {
+    height: 38px; background: #0c0d0f; display: flex; align-items: center; gap: 22px;
+    padding: 0 16px; border-bottom: 1px solid #000; color: #9aa4af; font-size: 12px; white-space: nowrap;
+  }
+  .hs-logo { color: #fff; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .hs-logo span { font-weight: 300; color: #c3cbd4; margin-left: 1px; }
+  .hs-mock-badge {
+    border: 1px solid #5c6773; color: #9aa4af; border-radius: 3px; padding: 0 6px;
+    font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+  }
+  .hs-splunkbar .hs-spacer { flex: 1; }
+  .hs-menu::after { content: " \25BE"; font-size: 10px; }
+  .hs-appbar {
+    height: 40px; background: #0877a6; display: flex; align-items: stretch; padding: 0 16px; color: #fff;
+  }
+  .hs-appbar nav { display: flex; align-items: stretch; gap: 2px; }
+  .hs-appbar nav span {
+    display: flex; align-items: center; padding: 0 12px; font-size: 13px; color: rgba(255,255,255,.88);
+    border-bottom: 3px solid transparent; border-top: 3px solid transparent;
+  }
+  .hs-appbar nav span.active { color: #fff; border-bottom-color: #fff; }
+  .hs-appbar .hs-app-name {
+    margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600;
+  }
+  .hs-app-icon {
+    width: 22px; height: 22px; border-radius: 4px; background: rgba(255,255,255,.18);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+  }
+  .hs-dashboard { padding: 0 20px 28px; }
+  .hs-header { display: flex; align-items: flex-start; gap: 16px; padding: 18px 0 12px; }
+  .hs-header h2 { margin: 0; font-size: 24px; font-weight: 400; color: #f5f7f8; }
+  .hs-header .hs-description { margin: 6px 0 0; color: #9aa4af; font-size: 12px; max-width: 900px; }
+  .hs-header .hs-actions { margin-left: auto; display: flex; gap: 6px; padding-top: 4px; }
+  .hs-header .hs-actions span {
+    border: 1px solid #3c444d; color: #9aa4af; border-radius: 3px; padding: 5px 12px; font-size: 12px; cursor: default;
+  }
+  .hs-fieldset { display: flex; flex-wrap: wrap; gap: 18px; padding: 4px 0 16px; }
+  .hs-input label { display: block; color: #c3cbd4; font-size: 12px; margin: 0 0 4px; }
+  .hs-ro {
+    min-width: 220px; height: 30px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; gap: 8px;
+    background: #212527; border: 1px solid #3c444d; border-radius: 3px; color: #e1e6eb; font-size: 13px;
+    cursor: default; user-select: text;
+  }
+  .hs-ro .hs-raw { color: #7d8792; font-size: 11px; font-family: Menlo, Consolas, monospace; }
+  .hs-row { display: flex; gap: 10px; }
+  .hs-panel { flex: 1 1 auto; min-width: 0; background: #212527; border-radius: 3px; padding: 12px 14px 14px; }
+</style>
+</head>
+<body>
+  <header class="hs-splunkbar" aria-label="Splunk bar">
+    <span class="hs-logo">splunk&gt;<span>enterprise</span></span>
+    <span class="hs-mock-badge" title="splunk_mock.js test harness, not a Splunk server">test harness</span>
+    <span class="hs-menu">Apps</span>
+    <span class="hs-spacer"></span>
+    <span class="hs-menu" id="hs-harness-user">Alice Admin</span>
+    <span class="hs-menu">Messages</span>
+    <span class="hs-menu">Settings</span>
+    <span class="hs-menu">Activity</span>
+    <span class="hs-menu">Help</span>
+  </header>
+  <div class="hs-appbar" aria-label="App bar">
+    <nav id="hs-harness-nav"><span data-view="ADM Map">ADM Map</span><span data-view="Setup">Setup</span><span data-view="Search">Search</span></nav>
+    <span class="hs-app-name"><span class="hs-app-icon">HS</span>Hypershield ADM</span>
+  </div>
+  <main class="hs-dashboard">
+    <div class="hs-header">
+      <div>
+        <h2 id="hs-harness-title">ADM Map</h2>
+        <p class="hs-description" id="hs-harness-description">Application dependency map from Smart Switch DPU IPFIX and DPU policy logs, grouped by Hypershield network object groups.</p>
+      </div>
+      <div class="hs-actions" aria-hidden="true"><span>Edit</span><span>Export &#9662;</span><span>&middot;&middot;&middot;</span></div>
+    </div>
+    <div class="hs-fieldset" aria-label="Inputs (read-only)">
+      <div class="hs-input">
+        <label>Time</label>
+        <div class="hs-ro" aria-readonly="true"><span id="hs-harness-time">&ndash;</span><span class="hs-raw" id="hs-harness-time-raw"></span></div>
+      </div>
+      <div class="hs-input">
+        <label>VRF</label>
+        <div class="hs-ro" aria-readonly="true"><span id="hs-harness-vrf">&ndash;</span></div>
+      </div>
+    </div>
+    <div class="hs-row">
+      <div class="hs-panel">
+        <div id="hs-adm"></div>
+      </div>
+    </div>
+  </main>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  var H = window.__HS_HARNESS__ = {
+    static: (q.get('static') || '').replace(/\/+$/, ''),
+    script: q.get('script') || 'hs_adm_map.js',
+    css: (q.get('css') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+    fixtures: q.get('fixtures') || '',
+    mount: q.get('mount') || 'hs-adm',
+    done: false, ok: false, errors: [], skippedCss: []
+  };
+  var here = location.pathname.replace(/[^\/]*$/, '');
+
+  function $(id) { return document.getElementById(id); }
+  function problem(msg) { H.errors.push(msg); console.error('[harness] ' + msg); }
+  // With splunkstatic=<build>, stylesheets use Splunk Web's versioned URL for app files.
+  function staticUrl(name) {
+    var b = q.get('splunkstatic');
+    if (b) return '/en-US/static/@' + encodeURIComponent(b) + '/app/' + (q.get('app') || 'hypershield_adm') + '/' + encodeURI(name);
+    return H.static + '/' + encodeURI(name);
+  }
+
+  // Cosmetic page settings.
+  $('hs-adm').id = H.mount;
+  var title = q.get('title');
+  if (title) {
+    $('hs-harness-title').textContent = title;
+    $('hs-harness-description').textContent = q.get('description') || '';
+  }
+  document.title = (title || 'ADM Map') + ' | Splunk';
+  Array.prototype.forEach.call($('hs-harness-nav').children, function (s) {
+    s.classList.toggle('active', s.getAttribute('data-view') === (title || 'ADM Map'));
+  });
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.async = false;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('could not load script ' + src)); };
+      document.body.appendChild(s);
+    });
+  }
+
+  // A missing stylesheet is skipped quietly: the harness server answers an existence check, so the
+  // page never requests the missing file (a 404 would log a console error in Chromium).
+  function cssExists(href) {
+    return fetch('/__harness__/exists?path=' + encodeURIComponent(href), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json().then(function (j) { return !!j.exists; }) : true; })
+      .catch(function () { return true; });
+  }
+  function loadCss() {
+    var hrefs = H.css.map(staticUrl);
+    return Promise.all(hrefs.map(cssExists)).then(function (exists) {
+      return Promise.all(hrefs.map(function (href, i) {
+        if (!exists[i]) {
+          H.skippedCss.push(href);
+          console.info('[harness] stylesheet not found, skipped: ' + href);
+          return null;
+        }
+        return new Promise(function (resolve) {
+          var l = document.createElement('link');
+          l.rel = 'stylesheet';
+          l.href = href;
+          l.onload = l.onerror = function () { resolve(); };
+          document.head.appendChild(l);
+        });
+      }));
+    });
+  }
+
+  function timeLabel(e, l) {
+    var E = e == null ? '' : String(e), L = l == null ? '' : String(l);
+    if (!E && !L) return '–';
+    if ((E === '' || E === '0') && (L === '' || L === 'now')) return 'All time';
+    var m = /^-(\d+)(mon|s|m|h|d|w|q|y)(@\w+)?$/.exec(E);
+    if (m && (L === 'now' || L === '')) {
+      var n = +m[1];
+      var unit = { s: 'second', m: 'minute', h: 'hour', d: 'day', w: 'week', mon: 'month', q: 'quarter', y: 'year' }[m[2]];
+      return 'Last ' + n + ' ' + unit + (n === 1 ? '' : 's');
+    }
+    return E + ' to ' + L;
+  }
+
+  // Read-only display of the time and VRF tokens; follows __HS_MOCK__.setToken().
+  function wireFieldset() {
+    window.require(['splunkjs/mvc'], function (mvc) {
+      var tok = mvc.Components.getInstance('default');
+      function show() {
+        var e = tok.get('tr.earliest'), l = tok.get('tr.latest'), v = tok.get('vrf');
+        $('hs-harness-time').textContent = timeLabel(e, l);
+        $('hs-harness-time-raw').textContent = e == null && l == null ? '' : (e == null ? '' : e) + ' → ' + (l == null ? '' : l);
+        $('hs-harness-vrf').textContent = v == null ? '–' : (v === '*' ? 'All' : String(v));
+      }
+      tok.on('change', show);
+      show();
+      var f = window.__HS_FIXTURES__ || {};
+      $('hs-harness-user').textContent = f.realname || (f.user && f.user !== 'alice' ? f.user : 'Alice Admin');
+    });
+  }
+
+  if (!H.static) {
+    problem('missing ?static=<URL path of the app\'s appserver/static dir>');
+    H.done = true;
+    return;
+  }
+  loadCss()
+    .then(function () { return loadScript(here + 'splunk_mock.js'); })
+    .then(function () { return H.fixtures ? loadScript(H.fixtures) : null; })
+    .then(function () {
+      wireFieldset();
+      return loadScript(staticUrl(H.script));
+    })
+    .then(function () { H.ok = true; }, function (e) { problem(e.message); })
+    .then(function () { H.done = true; });
+})();
+</script>
+</body>
+</html>

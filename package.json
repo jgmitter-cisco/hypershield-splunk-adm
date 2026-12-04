@@ -1,0 +1,14 @@
+{
+  "name": "hypershield-splunk-adm",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Hypershield ADM for Splunk: tests for the app's dashboard scripts. The Splunk app itself has no Node dependencies.",
+  "scripts": {
+    "build": "./build.sh",
+    "test": "node --test test/unit/core.test.js && python3 -I -B test/unit/test_refresh.py && node --expose-internals test/unit/es5check.js",
+    "test:browser": "node test/e2e/policy_e2e.js && node test/e2e/edge_e2e.js && node test/e2e/fallback_e2e.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -140,10 +140,10 @@ require([
         (function next() {
           if (!pending.length) {
             if (failed.length) { msg('Saved, but secrets failed: ' + failed.join('; '), false); return; }
-            // Mark the app configured (local/app.conf) so Splunk stops sending users to the setup notice.
-            post('configs/conf-app/install', { is_configured: '1' }, function (errC) {
+            // Mark the app configured so Splunk stops sending users to the setup notice. POST apps/local/<app>
+            // writes local/app.conf and updates Splunk's app list at once. It rejects output_mode, so no post() here.
+            service.post('apps/local/' + APP, { configured: '1' }, function (errC) {
               if (errC) { msg('Saved, but could not mark the app configured: ' + errText(errC), false); return; }
-              post('apps/local/_reload', {}, function () {});
               SECRETS.forEach(function (s) { if ($(s).value) { $(s).value = ''; $(s).placeholder = 'stored (leave blank to keep)'; } });
               if (refresh) { msg('Saved. Waiting for the refresh to run (up to a minute)...', true); waitForRefresh(params.refresh_requested, 0); }
               else msg('Saved.', true);

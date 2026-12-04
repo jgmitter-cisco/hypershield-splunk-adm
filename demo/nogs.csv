@@ -1,0 +1,15 @@
+nog,vrf,cidr,namespace
+billing-app,prod,10.50.2.0/24,hypershield
+billing-db,prod,10.50.4.0/24,hypershield
+campus-users,prod,10.10.0.0/16,hypershield
+corp-dns,*,10.0.0.53/32,hypershield
+corp-dns,*,10.0.1.53/32,hypershield
+corp-ntp,*,10.0.0.123/32,infra
+invoice-app,prod,10.20.2.0/24,hypershield
+invoice-app-lb,prod,10.20.1.10/32,hypershield
+invoice-app-lb,prod,10.20.1.11/32,hypershield
+invoice-db,prod,10.20.4.0/24,hypershield
+invoice-db-lb,prod,10.20.3.10/32,hypershield
+jumphost-admins,prod,10.99.5.0/28,hypershield
+pseudoco-internet,*,52.0.0.0/8,hypershield
+pseudoco-internet,*,104.16.0.0/12,hypershield

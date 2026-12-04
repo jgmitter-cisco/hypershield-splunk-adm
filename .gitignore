@@ -1,0 +1,14 @@
+# Demo: the generated Splunk admin password, package copies and AppInspect reports
+demo/.splunk-admin-password
+demo/*.tgz
+demo/appinspect/
+
+# Test output and dependencies
+test/out/
+node_modules/
+
+# Build and editor leftovers
+__pycache__/
+*.pyc
+.DS_Store
+._*

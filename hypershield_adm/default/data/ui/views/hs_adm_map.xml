@@ -1,6 +1,6 @@
-<form version="1.1" theme="dark" script="hs_adm_map.js" stylesheet="hs_adm_map.css">
+<form version="1.1" theme="dark" script="hs_adm_map.js" stylesheet="hs_adm_map.css,hs_adm_policy.css">
   <label>ADM Map</label>
-  <description>Application dependency map from Smart Switch DPU IPFIX and DPU policy logs, grouped by Hypershield network object groups.</description>
+  <description>Application dependency map from Smart Switch DPU IPFIX and DPU policy logs, grouped by Hypershield network object groups. The Policy tab turns an application's dependencies into allow rules you can edit and download.</description>
   <fieldset submitButton="false" autoRun="true">
     <input type="time" token="tr">
       <label>Time</label>

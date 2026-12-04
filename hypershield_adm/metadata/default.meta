@@ -1,6 +1,6 @@
-# Read for everyone, write for admins. Lookups, macros and sourcetypes are shared so other apps can use them.
+# Read for everyone, write for admins (sc_admin on Splunk Cloud). Lookups, macros and sourcetypes are shared so other apps can use them.
 []
-access = read : [ * ], write : [ admin ]
+access = read : [ * ], write : [ admin, sc_admin ]
 export = none
 
 [props]
@@ -17,3 +17,8 @@ export = system
 
 [savedsearches]
 owner = nobody
+
+# Policy drafts: everyone can open them; admin, power and sc_admin users can save and delete them.
+[collections/hs_adm_policy_drafts]
+access = read : [ * ], write : [ admin, power, sc_admin ]
+export = none

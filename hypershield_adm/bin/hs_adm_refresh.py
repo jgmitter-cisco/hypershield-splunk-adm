@@ -29,7 +29,8 @@ LOOKUPS = os.path.join(APP_DIR, "lookups")
 STATE_FILE = os.path.join(os.environ.get("SPLUNK_HOME", "/opt/splunk"), "var", "run", "splunk", APP + "_state.json")
 NS = "/servicesNS/nobody/" + APP
 LOOKUP_HEADERS = {
-    "hs_nog_members.csv": ["vrf", "cidr", "nog", "prefixlen"],
+    # namespace (added in 1.1.0) lets the Policy tab check that a rule references NOGs in the policy's namespace.
+    "hs_nog_members.csv": ["vrf", "cidr", "nog", "prefixlen", "namespace"],
     "hs_ip_names.csv": ["ip", "name", "dns_name", "tenant", "vrf"],
     "hs_app_map.csv": ["nog", "app", "tier"],
 }
@@ -99,17 +100,19 @@ def write_csv(name, header, rows):
 # ---------- network object groups ----------
 
 def nog_rows_from_items(items):
-    """items: iterable of (name, cidrs, vrfs or ["*"]). Returns lookup rows, most specific prefix first."""
+    """items: iterable of (name, cidrs, vrfs or ["*"], namespace). Returns lookup rows, most specific prefix first."""
     rows = []
-    for name, cidrs, vrfs in items:
+    for item in items:
+        name, cidrs, vrfs = item[0], item[1], item[2]
+        namespace = item[3] if len(item) > 3 else ""
         for c in cidrs:
             try:
                 net = ipaddress.ip_network(c.strip(), strict=False)
             except ValueError:
                 continue
             for v in vrfs or ["*"]:
-                rows.append((v or "*", str(net), name, net.prefixlen))
-    rows.sort(key=lambda r: (-r[3], r[2], r[0], r[1]))
+                rows.append((v or "*", str(net), name, net.prefixlen, namespace or ""))
+    rows.sort(key=lambda r: (-r[3], r[2], r[0], r[1], r[4]))
     return rows
 
 
@@ -146,10 +149,12 @@ def nogs_from_api(s, secrets, ctx):
             d = http_json(base + "?" + urllib.parse.urlencode(q), ctx, headers={"Authorization": "Bearer " + token})
             for r in d.get("results") or d.get("items") or []:
                 spec = r.get("spec") or {}
+                meta = r.get("metadata") or {}
                 vn = spec.get("virtualNetwork") or {}
                 anyvrf = vn.get("any") or vn.get("anyVrfs")
-                items.append((r.get("name") or (r.get("metadata") or {}).get("name"), spec.get("cidrs") or [],
-                              ["*"] if anyvrf else (vn.get("vrfs") or ["*"])))
+                items.append((r.get("name") or meta.get("name"), spec.get("cidrs") or [],
+                              ["*"] if anyvrf else (vn.get("vrfs") or ["*"]),
+                              r.get("namespace") or meta.get("namespace") or ns or ""))
             page = d.get("nextPageToken") or d.get("next_page_token")
             if not page:
                 break
@@ -157,14 +162,15 @@ def nogs_from_api(s, secrets, ctx):
 
 
 def nogs_from_csv(path):
-    """CSV with columns nog,vrf,cidr (vrf blank or * means any VRF). hs-goflow2/export_nogs.sh writes this format."""
+    """CSV with columns nog,vrf,cidr and an optional namespace column (vrf blank or * means any VRF).
+    hs-goflow2/export_nogs.sh writes this format; files from version 1.0.0 have no namespace column."""
     by = {}
     with open(path, newline="") as f:
         for r in csv.DictReader(f):
-            k = (r.get("nog", "").strip(), (r.get("vrf") or "*").strip() or "*")
+            k = ((r.get("nog") or "").strip(), (r.get("vrf") or "*").strip() or "*", (r.get("namespace") or "").strip())
             if k[0]:
-                by.setdefault(k, []).append(r.get("cidr", ""))
-    return nog_rows_from_items((n, cidrs, [v]) for (n, v), cidrs in by.items())
+                by.setdefault(k, []).append(r.get("cidr") or "")
+    return nog_rows_from_items((n, cidrs, [v], ns) for (n, v, ns), cidrs in by.items())
 
 
 # ---------- NetBox ----------
