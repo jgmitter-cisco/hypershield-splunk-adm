@@ -84,4 +84,8 @@
   /* The whole map on one page: as wide as the page, and no taller than a landscape page less the header and legend. */
   #hs-adm svg.hsadm-svg { width: 100% !important; height: auto !important; max-height: 175mm !important; }
   #hs-adm .hsadm-svg .dim { opacity: 1 !important; }
+  /* The map and the policy in one printout (beforeprint in hs_adm_map.js): the policy starts on a new page. */
+  #hs-adm.hsadm-printboth .hsadm-main { display: flex !important; }
+  #hs-adm.hsadm-printboth .hsadm-legend { display: flex !important; }
+  #hs-adm.hsadm-printboth .hsadm-policy { display: block !important; break-before: page; page-break-before: always; }
 }

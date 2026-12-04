@@ -1,4 +1,4 @@
-# Test report for hypershield_adm 1.1.0 (build 12)
+# Test report for hypershield_adm 1.1.0 (build 13)
 
 Tested on 2026-12-04 in three places:
 
@@ -6,22 +6,23 @@ Tested on 2026-12-04 in three places:
 |---|---|---|
 | Linux workspace, headless Chromium | Unit tests and browser tests of the map and the Policy tab in a harness that imitates Splunk Web | All pass |
 | Splunk Enterprise 10.6.2.5 in a container on an Apple Silicon Mac | Install, upgrade from 1.0.0, Setup, context refresh, map, Policy tab, drafts, downloads, a read-only user | All pass, after the fixes listed below |
-| Splunk AppInspect 4.4.0, precert mode | Tags cloud, private_victoria and private_classic | No failures, no errors |
+| Splunk AppInspect 4.4.0, precert mode | Tags cloud, private_victoria and private_classic | No failures, no errors (build 12; build 13 still to run) |
 
 No Hypershield deployment was available, so the Hypershield side (telemetry export, the REST API, policy upload) was not tested. See [Not tested](#not-tested).
 
 ## Harness tests
 
-Node 22.23, Python 3.13 with PyYAML 6.0.3 and jsonschema 4.26, Playwright 1.63 with Chromium 158. The harness in `test/harness/` runs the dashboard script without Splunk. It provides the require.js loader, `splunkjs/mvc`, the search manager, token models, the REST service and the KV store.
+Node 22.23, Python 3.13 with PyYAML 6.0.3 and jsonschema 4.26, Playwright 1.63 with Chromium 158, qpdf and poppler 24.02. The harness in `test/harness/` runs the dashboard script without Splunk. It provides the require.js loader, `splunkjs/mvc`, the search manager, token models, the REST service and the KV store.
 
 | Suite | Checks | Result |
 |---|---|---|
 | Policy logic (`test/unit/core.test.js`) | 34 | Pass |
+| PDF writer, each file read back with qpdf, pdfinfo, pdftotext and pdfimages (`test/unit/pdf.test.js`) | 10 | Pass |
 | Context refresh (`test/unit/test_refresh.py`) | 5 | Pass |
-| Map and Policy tab in a browser (`test/e2e/policy_e2e.js`) | 37 | Pass |
+| Map and Policy tab in a browser (`test/e2e/policy_e2e.js`) | 41 | Pass |
 | Failure paths, one fresh page each (`test/e2e/edge_e2e.js`) | 7 | Pass |
 | Map keeps working when the Policy tab cannot load (`test/e2e/fallback_e2e.js`) | 1 | Pass |
-| ES5 syntax of the four dashboard scripts (`test/unit/es5check.js`) | 4 files | Pass |
+| ES5 syntax of the dashboard scripts (`test/unit/es5check.js`) | 5 files | Pass |
 
 The browser test loads modules the way stock require.js does, and ends with zero page errors and zero console errors.
 
@@ -64,8 +65,17 @@ The browser test loads modules the way stock require.js does, and ends with zero
 * SVG and PNG downloads: the SVG parses as XML, and the PNG is twice the map size. The file has no fading from a selected node.
 * Names with an emoji where the label is cut, and names with a control character, still give a valid SVG and a PNG.
 * After a failed search for another VRF, a download is still named and titled for the map on screen.
-* Export ‣ Print on the map: one landscape PDF page with only the map. On the Policy tab: every port, every check, rule numbers as text, and the catch-all row printed once.
+* Export ‣ Print: the map alone on landscape page 1, then the policy from page 2. The policy pages have every port, every check, rule numbers as text, and the catch-all row once.
 * Policy YAML on the map downloads the policy, and is disabled for All applications.
+
+**PDF report**
+* From the map toolbar and from the Policy tab: one valid PDF (qpdf), US Letter landscape. The map is a JPEG at twice its size, and the title and contents are on page 1. The policy name, the summary, the checks, the rules with their ports and service names, the proposed NOGs with host names, the catch-all row and the YAML appendix follow.
+* All applications: the map page with a note instead of a policy. A failed map search: no file, and the status line says why.
+* The writer on its own:
+  * 300 rules make 18 pages in 28 ms, with the header row on every page that has rules.
+  * A rule with 900 ports continues on the next page.
+  * Names with emoji and Chinese characters print as "?", and parentheses and backslashes survive.
+  * Port labels and the commas between them never break across lines.
 
 **Context refresh**
 * A 1.0.0 CSV without the namespace column still loads.
@@ -105,6 +115,8 @@ Build 12, with the fixes from the second review, was then installed over build 1
 | Details panel | A click on a node reopened the hidden panel without changing the remembered choice |
 | HTTP errors | Only Splunk Web's own three 404s for `conf-limits/structured_data_service` |
 
+Build 13 adds the PDF report and prints the map and the policy together. Its live check on this Splunk is still to come; the harness results above cover it.
+
 Screenshots from this run are in `docs/screenshots/`: the 1.0.0 map, the 1.1.0 map, the map with the Details panel hidden, the Policy tab, the print layout and the read-only user's Save message.
 
 ## AppInspect
@@ -120,7 +132,7 @@ Splunk AppInspect 4.4.0, `--mode precert`, run with `demo/appinspect.sh`.
 | 1.1.0, build 12 | private_victoria | 0 | 0 | 4 | 1 | 136 |
 | 1.1.0, build 12 | private_classic | 0 | 0 | 4 | 1 | 137 |
 
-The 1.0.0 failure is `check_scripted_inputs_python_required`: the scripted input did not set `python.required`.
+The 1.0.0 failure is `check_scripted_inputs_python_required`: the scripted input did not set `python.required`. Build 13, which adds `hs_adm_pdf.js`, has not been through AppInspect yet.
 
 The warnings that remain need no change:
 
@@ -176,6 +188,10 @@ Found by the second review, of the map features:
 * After a failed search for another VRF, downloads were named for that VRF.
 * Smaller issues with focus, a stale prompt after leaving the tab, and lookups and drafts that were not read again.
 
+Found by the new tests while the PDF report was built:
+* Blank lines in wrapped text were lost.
+* A comma between two port labels could start the next line.
+
 The second review's probes still flag two behaviours, both deliberate:
 * **Policy YAML while the KV store is down** opens the tab and shows why before you download, instead of downloading at once. Without the store, the saved draft cannot be read, and fresh rules could differ from it.
 * **After a failed search**, SVG and PNG still save the map on screen. The file is named and titled for the search that drew it.
@@ -187,6 +203,7 @@ The second review's probes still flag two behaviours, both deliberate:
 * **Other Splunk versions and topologies.** Only Splunk 10.6.2.5 on one server. Not a search head cluster, an indexer cluster, a universal forwarder or Splunk Cloud.
 * **The browser's print dialog.** The print layout was checked with Chromium's PDF output in the harness and with the print styles applied in Splunk Web, not by printing from Splunk.
 * **Firefox and Safari.** Only Chromium-based browsers.
+* **Other PDF readers.** The PDF report was read back with qpdf and poppler, and its pages were looked at as images. It was not opened in Adobe Acrobat or macOS Preview.
 * **Python 3.14** for the context refresh. Python 3.13 only.
 * **The harness and the build number.** The harness serves the build-numbered path from the same folder, so the browser tests check the module id, not the URL. The URL was checked on the live Splunk.
 
@@ -194,6 +211,7 @@ The second review's probes still flag two behaviours, both deliberate:
 
 ```
 node --test test/unit/core.test.js
+node --test test/unit/pdf.test.js
 python3 -I -B test/unit/test_refresh.py
 node --expose-internals test/unit/es5check.js
 node test/e2e/policy_e2e.js

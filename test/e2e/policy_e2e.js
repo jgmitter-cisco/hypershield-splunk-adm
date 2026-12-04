@@ -42,6 +42,20 @@ async function check(name, fn) {
   }
 }
 
+// A downloaded PDF read back with poppler and qpdf: { pages, size, text(page), images }.
+function readPdf(file) {
+  function out(cmd, args) { return cp.spawnSync(cmd, args, { encoding: 'utf8' }).stdout || ''; }
+  var q = cp.spawnSync('qpdf', ['--check', file], { encoding: 'utf8' });
+  if (q.status !== 0) throw new Error('qpdf --check: ' + q.stdout + q.stderr);
+  var info = out('pdfinfo', [file]);
+  return {
+    pages: +(/Pages:\s+(\d+)/.exec(info) || [])[1],
+    size: (/Page size:\s+([\d.]+ x [\d.]+)/.exec(info) || [])[1],
+    text: function (page) { return out('pdftotext', ['-layout'].concat(page ? ['-f', String(page), '-l', String(page)] : []).concat([file, '-'])); },
+    images: out('pdfimages', ['-list', file]).split('\n').filter(function (l) { return /\bjpeg\b/.test(l); })
+  };
+}
+
 async function rowCount(page) { return page.$$eval('.hsp-rules tbody tr[data-rule]', function (r) { return r.length; }); }
 async function text(page, sel) { return page.$eval(sel, function (e) { return e.textContent.replace(/\s+/g, ' ').trim(); }); }
 async function waitText(page, sel, re, timeout) {
@@ -138,7 +152,7 @@ async function main() {
     return (svg.text.length / 1024).toFixed(0) + ' KB SVG, ' + buf.readUInt32BE(16) + 'x' + buf.readUInt32BE(20) + ' PNG';
   });
 
-  await check('Export > Print shows only the map, scaled to the page', async function () {
+  await check('Export > Print shows the map alone on page 1, scaled to the page', async function () {
     await page.emulateMedia({ media: 'print' });
     try {
     var st = await page.evaluate(function () {
@@ -154,11 +168,12 @@ async function main() {
     } finally {
       await page.emulateMedia({ media: 'screen' });
     }
-    var info = cp.spawnSync('pdfinfo', [path.join(OUT, 'e2e-print-map.pdf')], { encoding: 'utf8' }).stdout || '';
-    ok(/Pages:\s+1\b/.test(info) && /Page size:\s+[\d.]+ x [\d.]+ pts/.test(info), 'PDF: ' + info.replace(/\s+/g, ' ').slice(0, 200));
-    var m = /Page size:\s+([\d.]+) x ([\d.]+)/.exec(info);
-    ok(+m[1] > +m[2], 'landscape page: ' + m[1] + ' x ' + m[2]);
-    return 'one landscape page, ' + m[1] + ' x ' + m[2] + ' pt';
+    // Printing also prints the policy, after the map (see the next checks), so the map is the whole of page 1.
+    var f = readPdf(path.join(OUT, 'e2e-print-map.pdf'));
+    var m = /([\d.]+) x ([\d.]+)/.exec(f.size);
+    ok(+m[1] > +m[2], 'landscape page: ' + f.size);
+    ok(f.text(1).indexOf('ADM Map \u00b7 Application invoice \u00b7 VRF prod') >= 0 && f.text(1).indexOf('rules to export') < 0, 'page 1 is the map');
+    return 'the map on landscape page 1 of ' + f.pages + ', ' + f.size + ' pt';
   });
 
   await check('Policy YAML on the map opens the Policy tab and downloads the policy', async function () {
@@ -173,6 +188,34 @@ async function main() {
     await page.selectOption('.hsadm-app', '__all__');
     ok(await page.$eval('.hsadm-btn[data-dl="policy"]', function (b) { return b.disabled; }), 'disabled for All applications');
     await page.selectOption('.hsadm-app', 'invoice');
+  });
+
+  await check('PDF report on the map downloads the map and the policy in one file', async function () {
+    var dl = await dash.download(function () { return page.click('.hsadm-btn[data-dl="pdf"]'); });
+    ok(/^adm-report-invoice-prod-\d{8}-\d{4}\.pdf$/.test(dl.filename), 'file name: ' + dl.filename);
+    var f = readPdf(dl.path);
+    ok(f.pages >= 4 && f.size === '792 x 612', 'pages ' + f.pages + ', size ' + f.size);
+    var size = await page.$eval('svg.hsadm-svg', function (s) { return [+s.getAttribute('width'), +s.getAttribute('height')]; });
+    eq(f.images.length, 1, 'one image');
+    ok(new RegExp('\\s' + size[0] * 2 + '\\s+' + size[1] * 2 + '\\s').test(f.images[0]), 'the map at twice its size: ' + f.images[0]);
+    var p1 = f.text(1), all = f.text();
+    ok(p1.indexOf('ADM report \u00b7 Application invoice \u00b7 VRF prod') >= 0 && /In this report/.test(p1), 'title and contents on page 1');
+    ['Policy invoice-allow', '14 rules to export', 'Checks', 'Rule 6: TCP 51544', 'Proposed network object groups', 'invoice-clients (new)',
+      '10.40.9.15 (backup01)', 'Catch-all: the Hypershield default', 'Appendix: request body for POST /api/hs/v1/policies', 'name: invoice-allow'].forEach(function (t) {
+      ok(all.indexOf(t) >= 0, 'the report has ' + t);
+    });
+    ok(all.replace(/\u00a0/g, ' ').indexOf('TCP : 8080 (HTTP alt)') >= 0, 'ports with their service names');
+    return f.pages + ' pages';
+  });
+
+  await check('PDF report with All applications has the map and a note instead of a policy', async function () {
+    await page.selectOption('.hsadm-app', '__all__');
+    var dl = await dash.download(function () { return page.click('.hsadm-btn[data-dl="pdf"]'); });
+    await page.selectOption('.hsadm-app', 'invoice');
+    ok(/^adm-report-all-prod-\d{8}-\d{4}\.pdf$/.test(dl.filename), 'file name: ' + dl.filename);
+    var f = readPdf(dl.path);
+    eq(f.pages, 1, 'one page');
+    ok(f.text().indexOf('The report has no policy, since the map shows all applications.') >= 0, 'the note');
   });
 
   await check('Policy tab builds 14 rules with the expected checks', async function () {
@@ -231,6 +274,36 @@ async function main() {
     var pages = (cp.spawnSync('pdfinfo', [path.join(OUT, 'e2e-print-policy.pdf')], { encoding: 'utf8' }).stdout.match(/Pages:\s+(\d+)/) || [])[1];
     eq((txt.match(/Catch-all: the Hypershield default/g) || []).length, 1, 'catch-all printed once in ' + pages + ' pages');
     return pages + ' pages, ' + st.headCols + ' columns';
+  });
+
+  await check('PDF report in the Policy tab gives the same report', async function () {
+    var dl = await dash.download(function () { return page.click('.hsp-bar [data-act="pdf"]'); });
+    var f = readPdf(dl.path);
+    ok(f.pages >= 4 && f.images.length === 1 && f.text().indexOf('Policy invoice-allow') >= 0, 'pages ' + f.pages);
+  });
+
+  await check('Export > Print puts the map on page 1 and the policy after it', async function () {
+    await page.evaluate(function () { window.dispatchEvent(new Event('beforeprint')); });
+    await page.emulateMedia({ media: 'print' });
+    var st, file = path.join(OUT, 'e2e-print-both.pdf');
+    try {
+      st = await page.evaluate(function () {
+        function shown(e) { return !!e && e.getClientRects().length > 0; }
+        return { both: document.getElementById('hs-adm').classList.contains('hsadm-printboth'), map: shown(document.querySelector('svg.hsadm-svg')),
+          legend: shown(document.querySelector('.hsadm-legend')), rules: shown(document.querySelector('.hsp-rules')),
+          policyBreak: getComputedStyle(document.querySelector('.hsadm-policy')).breakBefore };
+      });
+      await page.pdf({ path: file, printBackground: true, preferCSSPageSize: true });
+    } finally {
+      await page.emulateMedia({ media: 'screen' });
+      await page.evaluate(function () { window.dispatchEvent(new Event('afterprint')); });
+    }
+    eq(st, { both: true, map: true, legend: true, rules: true, policyBreak: 'page' }, 'print layout');
+    var f = readPdf(file);
+    ok(f.text(1).indexOf('ADM Map \u00b7 Application invoice \u00b7 VRF prod') >= 0, 'page 1: the map under its heading');
+    ok(f.text(1).indexOf('rules to export') < 0 && f.text(2).indexOf('14 rules to export') >= 0, 'page 2: the policy');
+    ok(!(await page.$eval('#hs-adm', function (e) { return e.classList.contains('hsadm-printboth'); })), 'back to the screen layout');
+    return f.pages + ' pages';
   });
 
   await check('hosts outside any NOG show as proposed groups', async function () {

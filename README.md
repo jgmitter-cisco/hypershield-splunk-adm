@@ -222,7 +222,13 @@ goflow2 can decode a record only after it has received the template for it, so e
 * **Lines.** Colour shows the DPU verdict: permit, policy log only, deny or dropped, or no policy log. Line width shows the number of distinct host pairs. A loop on a group is traffic between hosts of that group, such as database replication.
 * **Details panel.** Click a node or a line to see members, ports, flows and the matched policy. Hover a node to trace what it talks to. The × in the panel's corner or the Hide details button hides the panel, and the map takes the full width. Show details brings it back. A click on a node or a line also brings it back, for that page only. Your browser remembers the choice you make with the button or the ×.
 * **Download.** SVG and PNG save the map as it is drawn, without the fading around a selected node. The PNG is twice the screen size, up to 8,000 pixels a side. The file name and the title inside the file name the application, VRF and time range of the map on screen. Policy YAML opens the Policy tab and downloads the application's policy. If the saved draft cannot be read, for example while the KV store is down, the tab opens first and shows why, and Download YAML there saves the file.
-* **Print or PDF.** Use the dashboard's **Export ‣ Print**, then Save as PDF in the browser's print dialog. On the map, the print layout keeps only the map, fits it on one landscape page and keeps the screen colours. On the Policy tab it prints the rules with every port, all the checks, and the catch-all row once at the end. **Export ‣ Export PDF** produces an empty page for this dashboard; see [Caveats](#caveats).
+* **PDF report.** One PDF with the map and the application's policy, from the button on the map toolbar or in the Policy tab. The app writes the file in the browser, on US Letter landscape pages:
+  * Page 1: the map at twice screen size, the legend, and a list of the sections with their page numbers.
+  * Then the policy: its summary and any problems with the draft or the NOG lookup, the checks, the rules table with every port and the catch-all row, and the proposed NOGs with their hosts.
+  * An appendix with the YAML request body, as Download YAML saves it.
+
+  With All applications selected, the report is the map with a note. The map is a picture in the file. The text uses the PDF's built-in Helvetica and Courier fonts, so characters outside Western European ones print as "?". NOG names are Kubernetes names, so they are not affected.
+* **Print.** **Export ‣ Print** prints the map on the first landscape page, in the screen colours, and the Policy tab after it, with every port, all the checks and the catch-all row once at the end. With All applications selected, or while the policy is still loading, only the tab on screen prints. Save as PDF in the browser's print dialog gives a PDF in the screen's look. **Export ‣ Export PDF** produces an empty page for this dashboard; see [Caveats](#caveats).
 
 ![The map with the Details panel hidden](docs/screenshots/live-02-map-details-hidden.png)
 
@@ -289,6 +295,7 @@ Download YAML sits in the Policy tab's top bar. The Export section at the bottom
 | `<name>-nogs.json` | The proposed NOGs as a JSON array. Post each item to `/api/hs/v1/network-object-groups` |
 | `<name>-nogs.yaml` | The same NOGs, one YAML document each |
 | `<name>-rules.csv` | The rules table with evidence and check results |
+| `adm-report-<application>-<vrf>-<date>.pdf` | The PDF report: the map and the policy in one file, to review or share |
 
 The guide says to change policies and NOGs only through Timescape or its REST API, not with kubectl. The API takes JSON. A successful POST records the desired state, so check the deployment status afterwards.
 
@@ -386,7 +393,7 @@ The SC4S documentation recommends no load balancer between the syslog sources an
 * The demo data has no DPU policy logs.
 
 **Splunk**
-* **Export ‣ Export PDF** produces an empty page for ADM Map. Splunk's PDF generation does not support forms, the dark theme or custom visualizations, and ADM Map is a dark-theme form drawn by its own JavaScript. Splunk also lists PDF export from classic Simple XML dashboards as deprecated since 9.4.0. Use **Export ‣ Print** instead.
+* **Export ‣ Export PDF** produces an empty page for ADM Map. Splunk generates that PDF on the server without the dashboard's JavaScript. Its PDF generation does not support forms, the dark theme or custom visualizations, and ADM Map is a dark-theme form drawn by its own JavaScript. Splunk also lists PDF export from classic Simple XML dashboards as deprecated since 9.4.0. Use the app's **PDF report** button, or **Export ‣ Print**, instead. Schedule PDF Delivery uses the same server-side PDF generation.
 * The dashboard is classic Simple XML with custom JavaScript, which Dashboard Studio does not run.
 * Splunk Cloud installs the app only after vetting. AppInspect 4.4.0 reports no failures for the cloud, private_victoria and private_classic tags. The app has not been run on a Splunk Cloud stack.
 * Tested on Splunk 10.6.2.5. Other versions in the requirements have not been tested.
@@ -408,7 +415,8 @@ The SC4S documentation recommends no load balancer between the syslog sources an
 | VRF field is empty | The switch runs a DPU build that does not export the VRF name. Upgrade the DPU firmware. Proposed NOGs then have no VRF scope, and the checks say so |
 | No policy names on the map | Run the `[FWPOLICY]` search under [Policy logs](#policy-logs-syslog-to-splunk) and check the syslog index on the Setup page |
 | Splunk keeps showing "App configuration" after Setup | Fixed in 1.1.0. In 1.0.0 one REST call of the Setup page failed on Splunk 10.6 |
-| Export PDF gives an empty page | Use Export ‣ Print, then Save as PDF |
+| Export PDF gives an empty page | Splunk cannot render this dashboard as a PDF. Use the PDF report button on the map toolbar or in the Policy tab, or Export ‣ Print and Save as PDF |
+| PDF report says the policy is still loading | The draft or the NOG lookup was still being read. Press PDF report again a moment later |
 | Policy tab says the NOG lookup is empty | Set a NOG source on the Setup page and press Save and refresh now. Until then every reference shows as missing |
 | A rule says there is no network object group with that name | The name is not in the NOG lookup. Correct it, create the NOG in Hypershield, or run the context refresh |
 | Policy tab says the NOG lookup could not be read | The reference, namespace and IPv4/IPv6 checks are off until it can. Run Save and refresh now on the Setup page, and check that the `hs_nog_members` lookup exists |
@@ -436,6 +444,7 @@ The SC4S documentation recommends no load balancer between the syslog sources an
 ```
 ./build.sh                                        # dist/hypershield_adm-<version>.tgz, dist/hs-goflow2-1.0.1.tgz, SHA256SUMS
 node --test test/unit/core.test.js                # policy logic
+node --test test/unit/pdf.test.js                 # the PDF writer, read back with qpdf and poppler
 python3 -I -B test/unit/test_refresh.py           # context refresh
 node --expose-internals test/unit/es5check.js     # the dashboard scripts stay ES5
 node test/e2e/policy_e2e.js                       # map and Policy tab in a browser
@@ -445,7 +454,7 @@ node test/e2e/fallback_e2e.js                     # the map still works if the P
 
 `build.sh` needs GNU tar for reproducible archives. On macOS, install it with `brew install gnu-tar`, and the script uses `gtar`.
 
-The tests need Node 18 or later and Python 3 with PyYAML and jsonschema. The browser tests also need Playwright with Chromium (`npm install`, then `npx playwright install chromium`) and poppler's `pdfinfo` and `pdftotext`. `npm test` runs the unit tests and `npm run test:browser` the browser tests. These run the dashboard in a harness that imitates Splunk Web's dashboard JavaScript (see `test/harness/README.md`), and write screenshots, downloads and PDFs to `test/out/`. [TESTING.md](TESTING.md) has the results, including the live run on Splunk 10.6.2.5 and AppInspect.
+The tests need Node 18 or later and Python 3 with PyYAML and jsonschema, and the PDF tests need qpdf and poppler's `pdfinfo`, `pdftotext` and `pdfimages`. The browser tests also need Playwright with Chromium (`npm install`, then `npx playwright install chromium`) and poppler's `pdfinfo` and `pdftotext`. `npm test` runs the unit tests and `npm run test:browser` the browser tests. These run the dashboard in a harness that imitates Splunk Web's dashboard JavaScript (see `test/harness/README.md`), and write screenshots, downloads and PDFs to `test/out/`. [TESTING.md](TESTING.md) has the results, including the live run on Splunk 10.6.2.5 and AppInspect.
 
 ## Sources
 

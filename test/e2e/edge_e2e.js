@@ -87,6 +87,9 @@ async function main() {
     var svg = await dash.download(function () { return page.click('.hsadm-btn[data-dl="svg"]'); });
     ok(/^adm-map-invoice-prod-\d{8}-\d{4}\.svg$/.test(svg.filename), 'SVG name after the failed search: ' + svg.filename);
     ok(/<title>ADM Map · Application invoice · VRF prod · /.test(svg.text), 'SVG title names VRF prod');
+    // A PDF report needs a search that succeeded, since it holds the policy too: it says why instead.
+    await page.click('.hsadm-btn[data-dl="pdf"]');
+    await waitText(page, '.hsadm-status', /The map search failed, so there is no map for the report\./);
     await page.click('.hsadm-tab[data-view="policy"]');
     await page.evaluate(function () { window.__HS_MOCK__.setToken('vrf', 'prod'); });
     await page.waitForSelector('.hsp-rules tbody tr[data-rule]', { timeout: 10000 });

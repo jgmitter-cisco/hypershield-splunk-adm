@@ -75,6 +75,7 @@ require([
     '    <button type="button" class="hsadm-btn" data-dl="svg" title="Download the map as an SVG image">SVG</button>' +
     '    <button type="button" class="hsadm-btn" data-dl="png" title="Download the map as a PNG image">PNG</button>' +
     '    <button type="button" class="hsadm-btn" data-dl="policy" title="Open the Policy tab and download this application\'s policy as YAML">Policy YAML</button>' +
+    '    <button type="button" class="hsadm-btn" data-dl="pdf" title="Download one PDF with the map and this application\'s policy">PDF report</button>' +
     '  </span>' +
     '  <span class="hsadm-legend hsadm-maponly">' +
     '    <i class="lg nog"></i>NOG <i class="lg netbox"></i>NetBox name <i class="lg ip"></i>Unmapped IP' +
@@ -119,12 +120,15 @@ require([
     return '../app/hypershield_adm/hs_adm_policy';
   }
   var policyEl = root.querySelector('.hsadm-policy');
-  // Until the tab's files arrive, a Policy YAML click is remembered and run once they do.
-  var yamlAsked = false;
-  var policy = { update: function () {}, show: function () {}, hide: function () {}, downloadYaml: function () { yamlAsked = true; } };
+  // Until the tab's files arrive, a Policy YAML or PDF report click is remembered and run once they do.
+  var yamlAsked = false, pdfAsked = false;
+  var policy = { update: function () {}, show: function () {}, hide: function () {}, downloadYaml: function () { yamlAsked = true; },
+    downloadReport: function () { pdfAsked = true; status.textContent = 'Loading the report files...'; }, preparePrint: function () { return false; } };
   require([policyModuleId()], function (policyTab) {
-    policy = policyTab.create({ mvc: mvc, app: 'hypershield_adm', container: policyEl, getContext: policyContext });
+    policy = policyTab.create({ mvc: mvc, app: 'hypershield_adm', container: policyEl, getContext: policyContext,
+      mapReport: mapReport, notify: function (text) { status.textContent = text; } });
     if (yamlAsked) policy.downloadYaml();
+    if (pdfAsked) policy.downloadReport();
     if (state.view === 'policy') policy.show();
     else policy.update();   // map data may have arrived first: start loading the NOG lookup and the draft
   }, function (err) {
@@ -186,6 +190,7 @@ require([
       var kind = b.getAttribute('data-dl');
       if (kind === 'svg') downloadSvg();
       else if (kind === 'png') downloadPng();
+      else if (kind === 'pdf') policy.downloadReport();
       else { policy.downloadYaml(); setView('policy'); }
     });
   });
@@ -247,6 +252,13 @@ require([
     policy.update();
   });
   function rowsVrf() { return state.searchVrf == null ? vrfToken() : state.searchVrf; }
+  // Export > Print, or the browser's own print: the map on the first page and the policy after it, when one
+  // application is shown and its policy is ready. Otherwise only the view on screen prints.
+  window.addEventListener('beforeprint', function () {
+    var both = !!(state.app && state.app !== ALL && state.loaded && !state.failed && policy.preparePrint());
+    root.classList.toggle('hsadm-printboth', both);
+  });
+  window.addEventListener('afterprint', function () { root.classList.remove('hsadm-printboth'); });
   setView(/^#policy$/.test(location.hash) ? 'policy' : 'map');
 
   // Applications ranked by how many groups they have; the busiest one is shown first.
@@ -543,9 +555,9 @@ require([
   // Characters XML 1.0 does not allow (control characters, unpaired surrogates) become U+FFFD, so that a name
   // such as one with \u0001 from NetBox cannot make the SVG unreadable.
   function xmlSafe(s) {
-    return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '�')
-      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, '�')
-      .replace(/(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '$1�');
+    return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '\uFFFD')
+      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, '\uFFFD')
+      .replace(/(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '$1\uFFFD');
   }
 
   // ---------- print header and downloads ----------
@@ -571,12 +583,12 @@ require([
     return 'ADM Map · ' + app + ' · ' + vrf + (range ? ' · ' + range : '');
   }
   function slug(s) { return String(s || '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'all'; }
-  function fileBase() {
+  function fileBase(prefix) {
     var d = new Date();
     function p(x) { return (x < 10 ? '0' : '') + x; }
     var stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
     var vrf = drawnVrf();
-    return 'adm-map-' + slug(state.app === ALL ? 'all' : state.app) + (vrf !== '*' ? '-' + slug(vrf) : '') + '-' + stamp;
+    return (prefix || 'adm-map-') + slug(state.app === ALL ? 'all' : state.app) + (vrf !== '*' ? '-' + slug(vrf) : '') + '-' + stamp;
   }
   function saveBlob(blob, name) {
     var url = URL.createObjectURL(blob);
@@ -626,19 +638,34 @@ require([
     if (!m) { status.textContent = 'Nothing to download: the map is empty.'; return; }
     saveBlob(new Blob([m.text], { type: 'image/svg+xml;charset=utf-8' }), fileBase() + '.svg');
   }
-  function downloadPng() {
+  // The map drawn on a canvas at scale, from the same standalone SVG as the downloads. done(err, canvas): canvas is
+  // null for an empty map.
+  function mapCanvas(scale, done) {
     var m = mapSvg();
-    if (!m) { status.textContent = 'Nothing to download: the map is empty.'; return; }
+    if (!m) { done(null, null); return; }
     // Twice the screen size for sharp text, capped so that very large maps stay within canvas limits.
-    var scale = Math.min(2, 8000 / m.w, 8000 / m.h);
+    var k = Math.min(scale, 8000 / m.w, 8000 / m.h);
     var img = new Image();
     img.onload = function () {
       var c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(m.w * scale));
-      c.height = Math.max(1, Math.round(m.h * scale));
+      c.width = Math.max(1, Math.round(m.w * k));
+      c.height = Math.max(1, Math.round(m.h * k));
       var ctx = c.getContext('2d');
-      ctx.scale(scale, scale);
+      ctx.scale(k, k);
       ctx.drawImage(img, 0, 0, m.w, m.h);
+      done(null, c);
+    };
+    img.onerror = function () { done(new Error('the browser could not draw the map as an image')); };
+    try {
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(m.text);
+    } catch (e) {
+      done(e);
+    }
+  }
+  function downloadPng() {
+    mapCanvas(2, function (err, c) {
+      if (err) { status.textContent = 'PNG download failed. Use SVG.'; return; }
+      if (!c) { status.textContent = 'Nothing to download: the map is empty.'; return; }
       try {
         c.toBlob(function (blob) {
           if (blob) saveBlob(blob, fileBase() + '.png');
@@ -647,13 +674,27 @@ require([
       } catch (e) {
         status.textContent = 'This browser blocks PNG export. Use SVG.';
       }
-    };
-    img.onerror = function () { status.textContent = 'PNG download failed. Use SVG.'; };
-    try {
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(m.text);
-    } catch (e) {
-      status.textContent = 'PNG download failed. Use SVG.';
-    }
+    });
+  }
+  // For the PDF report (hs_adm_pdf.js, through the Policy tab): the map as a JPEG at twice the screen size, and the
+  // application, VRF, time range and file name of the map on screen. image is null for an empty map.
+  function mapReport(done) {
+    mapCanvas(2, function (err, c) {
+      if (err) { done(err); return; }
+      var meta = { app: !state.app || state.app === ALL ? 'All applications' : 'Application ' + state.app,
+        vrf: drawnVrf() === '*' ? 'all VRFs' : 'VRF ' + drawnVrf(),
+        range: state.range.from && state.range.to ? shortIso(state.range.from) + ' to ' + shortIso(state.range.to) : 'the selected time range',
+        fileBase: fileBase('adm-report-'), image: null };
+      if (!c) { done(null, meta); return; }
+      try {
+        var bin = atob(c.toDataURL('image/jpeg', 0.92).split(',')[1]), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        meta.image = { jpeg: bytes, w: c.width, h: c.height };
+        done(null, meta);
+      } catch (e) {
+        done(e);
+      }
+    });
   }
 
   var CLOSE = '<button type="button" class="hsadm-sideclose" title="Hide details" aria-label="Hide details">×</button>';

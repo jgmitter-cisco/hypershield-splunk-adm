@@ -2,10 +2,10 @@
 // Turns the map's dependencies for one application into ordered allow rules that reference network object
 // groups (NOGs) by name, lets you edit them, keeps drafts in the KV store (collection hs_adm_policy_drafts),
 // and downloads the Hypershield 10.0 REST body for POST /api/hs/v1/policies as YAML or JSON, the proposed
-// NOGs for hosts outside any NOG, and the rules as CSV.
+// NOGs for hosts outside any NOG, the rules as CSV, and a PDF report with the map and the policy.
 // The dependency id is relative to this module, as require.js resolves ids inside define(), so it loads from
 // the same folder as this file: the versioned one or the plain one (see policyModuleId in hs_adm_map.js).
-define(['./hs_adm_policy_core'], function (core) {
+define(['./hs_adm_policy_core', './hs_adm_pdf'], function (core, pdf) {
   'use strict';
 
   var COLLECTION = 'hs_adm_policy_drafts';
@@ -13,6 +13,7 @@ define(['./hs_adm_policy_core'], function (core) {
     '| stats values(m) AS members values(namespace) AS namespaces BY nog';
   var ALL = '__all__';
   var CHECKS_SHOWN = 6;
+  var NBSP = String.fromCharCode(160);   // keeps "TCP : 443 (HTTPS)" on one line in the PDF
 
   var I = {
     up: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>',
@@ -430,6 +431,7 @@ define(['./hs_adm_policy_core'], function (core) {
         case 'allchecks': st.showAllChecks = !st.showAllChecks; break;
         case 'yaml': st.showYaml = !st.showYaml; break;
         case 'dl-yaml': exportPolicy('yaml'); return;
+        case 'pdf': downloadReport(); return;
         case 'dl-json': exportPolicy('json'); return;
         case 'copy-yaml': exportPolicy('copy'); return;
         case 'dl-nogs-yaml': exportNogs('yaml'); return;
@@ -573,6 +575,161 @@ define(['./hs_adm_policy_core'], function (core) {
       if (nogErrs.length && !window.confirm(nogErrs.map(function (x) { return '- ' + x.text; }).join('\n') + '\n\nExport anyway?')) return;
       if (kind === 'json') download(fileBase() + '-nogs.json', core.toJson(bodies), 'application/json;charset=utf-8');
       else download(fileBase() + '-nogs.yaml', core.toYamlDocs(bodies, core.headerComments(p, 'nogs', refIndex())), 'application/yaml;charset=utf-8');
+    }
+
+    // ---------- PDF report ----------
+
+    function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+    function localStamp(d) {
+      function p2(x) { return (x < 10 ? '0' : '') + x; }
+      var off = -d.getTimezoneOffset(), sign = off < 0 ? '-' : '+';
+      off = Math.abs(off);
+      return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) +
+        ' UTC' + sign + p2(Math.floor(off / 60)) + ':' + p2(off % 60);
+    }
+
+    // The policy as plain text for the PDF: what the tab shows, and the request body the YAML download holds.
+    function reportModel(cur) {
+      var p = cur.policy, idx = refIndex();
+      var checks = core.validate(p, { nogIndex: idx, truncated: !!(p.source && p.source.truncated) });
+      var order = { error: 0, warning: 1, info: 2 }, c = checks.counts;
+      var issues = checks.issues.slice().sort(function (a, b) {
+        return order[a.level] - order[b.level] || (a.rule ? ruleIndex(a.rule) : -1) - (b.rule ? ruleIndex(b.rule) : -1);
+      });
+      var enabled = p.rules.filter(function (r) { return r.enabled; }).length;
+      var labels = core.formatLabelsText(p.labels);
+
+      var notes = [];
+      if (cur.kvError) notes.push(cur.kvError + ' The rules below are built from the map data.');
+      if (st.collection === 'missing') notes.push('The KV store collection ' + COLLECTION + ' does not exist, so drafts cannot be saved.');
+      if (st.nog.state === 'error') {
+        notes.push('The NOG lookup hs_nog_members could not be read (' + st.nog.error + '), so references, namespaces and IPv4/IPv6 pairs are not checked.');
+      } else if (!st.nog.names.length) {
+        notes.push('The NOG lookup is empty, so every reference is reported as missing.');
+      }
+      var uncov = (cur.record || cur.dirty) && st.derived ? core.uncovered(p, st.derived, { nogIndex: idx }) : [];
+      if (uncov.length) {
+        notes.push(uncov.length + ' dependenc' + (uncov.length === 1 ? 'y' : 'ies') + ' in the current map data ' + (uncov.length === 1 ? 'is' : 'are') +
+          ' not allowed by this draft: ' + core.shortList(uncov.map(function (r) { return r.sources.join(', ') + ' to ' + r.destinations.join(', '); }), 3) + '.');
+      }
+
+      function ref(name) {
+        var r = refInfo(name);
+        return name + (r.status === 'new' ? ' (new)' : r.status === 'clash' ? ' (name in use)' : r.kind === 'unknown' ? ' (not in the NOG lookup)' : '');
+      }
+      var rules = p.rules.map(function (r, i) {
+        var ev = r.evidence, evidence = ['Added by hand'];
+        if (ev) {
+          evidence = [(ev.flows ? num(ev.flows) + ' flow' + (ev.flows === 1 ? '' : 's') : 'Policy log only') + ' \u00b7 ' + plural(ev.pairs, 'host pair'),
+            ev.policies.length ? 'Matched: ' + ev.policies.map(function (x) { return x.name + (x.verdict === 'deny' ? ' (deny)' : ''); }).join(', ') : 'No policy log'];
+        }
+        var n = { error: 0, warning: 0, info: 0 }, parts = [];
+        (checks.byRule[r.id] || []).forEach(function (x) { n[x.level]++; });
+        if (n.error) parts.push(plural(n.error, 'error'));
+        if (n.warning) parts.push(plural(n.warning, 'warning'));
+        if (n.info) parts.push(plural(n.info, 'note'));
+        return {
+          n: i + 1, on: r.enabled, action: r.action === 'deny' ? 'Deny' : 'Allow',
+          consumers: r.sources.map(ref), providers: r.destinations.map(ref),
+          ports: r.allTraffic ? 'All traffic' : r.ports.length ?
+            r.ports.map(function (e) { return core.portLabel(e).replace(/ /g, NBSP); }).join(', ') : 'None',
+          evidence: evidence,
+          check: { text: parts.length ? parts.join(', ') : (r.enabled ? 'OK' : ''),
+            level: n.error ? 'error' : n.warning ? 'warning' : n.info ? 'info' : 'ok' }
+        };
+      });
+
+      var usedBy = dict();
+      p.rules.forEach(function (r, i) {
+        if (!r.enabled) return;
+        r.sources.concat(r.destinations).forEach(function (x) { (usedBy[x] = usedBy[x] || []).push(i + 1); });
+      });
+      var nogRows = checks.usedNogs.map(function (g) {
+        return { name: g.name, namespace: p.namespace, vrf: g.vrf || 'unknown', usedBy: (usedBy[g.name] || []).join(', '),
+          hosts: g.hosts.map(function (h) { return h.ip + (h.name ? ' (' + h.name + ')' : ''); }) };
+      });
+      var nogNotes = [], created = checks.createdNogs || [], lines = core.overrideLines(p);
+      if (created.length) {
+        nogNotes.push(core.shortList(created, 6) + (created.length === 1 ? ' is' : ' are') + ' now in the NOG lookup with the same hosts, so ' +
+          (created.length === 1 ? 'it is' : 'they are') + ' not in the NOG download.');
+      }
+      if (nogRows.length) {
+        nogNotes.push('The VRF scope is written as spec.virtualNetwork.vrfs, the field the context refresh reads from the NOG API. ' +
+          'The Hypershield guide does not show this field, so compare it with one of your NOGs before you upload.');
+      }
+      if (lines.length) {
+        nogNotes.push('To keep these groups with ' + p.app + ' on the map once they exist, add these lines to Setup, Application and tier overrides: ' +
+          lines.join('; ') + '.');
+      }
+      return {
+        name: p.name,
+        info: ['Namespace ' + p.namespace + ' \u00b7 Labels ' + (labels || 'none'),
+          plural(enabled, 'rule') + ' to export \u00b7 ' + plural(c.error, 'error') + ' \u00b7 ' + plural(c.warning, 'warning') + ' \u00b7 ' + plural(c.info, 'note'),
+          draftState(cur),
+          'Rules built from flows seen ' + core.rangeText(p.source) + '.'],
+        notes: notes,
+        checks: issues.map(function (x) {
+          return { level: x.level, label: x.level === 'info' ? 'Note' : x.level === 'error' ? 'Error' : 'Warning',
+            rule: x.rule ? 'Rule ' + (ruleIndex(x.rule) + 1) : '', text: x.text };
+        }),
+        rules: rules,
+        nogs: { rows: nogRows, notes: nogNotes },
+        yaml: core.toYaml(core.toRestBody(p), core.headerComments(p, 'policy', idx))
+      };
+    }
+
+    // A message where the person is looking: the tab's own line while it is open, the map's status line otherwise.
+    function say(text, kind) {
+      if (st.visible) flash(text, kind || 'err');
+      else if (opts.notify) opts.notify(text);
+    }
+
+    // The PDF report: the map on page 1, then this application's policy. With All applications, the map only.
+    // The map image comes from the map (opts.mapReport); the file is made in the browser.
+    function downloadReport() {
+      var ctx = getContext();
+      if (!opts.mapReport) return;
+      if (ctx.loading) { say('Wait for the map search to finish, then press PDF report.'); return; }
+      if (ctx.failed) { say('The map search failed, so there is no map for the report. Change the time range or the inputs to run it again.'); return; }
+      var model = null, note = '';
+      if (!ctx.app || ctx.app === ALL) {
+        note = 'The report has no policy, since the map shows all applications. Choose one application in the Application list to add its policy.';
+      } else {
+        var r = current(true);
+        if (!r.ready) { say('The policy is still loading. Press PDF report again in a moment.'); return; }
+        st.cur = r.cur;
+        model = reportModel(r.cur);
+      }
+      opts.mapReport(function (err, map) {
+        if (err) { say('The PDF report could not be made: ' + (err.message || err) + '.'); return; }
+        var title = 'ADM report \u00b7 ' + map.app + ' \u00b7 ' + map.vrf;
+        var bytes = pdf.report({
+          title: title,
+          subtitle: 'Map data from ' + map.range + ' \u00b7 generated ' + localStamp(new Date()) + (st.user ? ' by ' + st.user : '') +
+            ' with Hypershield ADM ' + core.VERSION + '. The map is the 15 minute IPFIX summary plus DPU policy logs.',
+          footer: 'Hypershield ADM \u00b7 ' + map.app + ' \u00b7 ' + map.vrf,
+          producer: 'Hypershield ADM ' + core.VERSION,
+          date: new Date(),
+          map: map.image,
+          mapNote: map.image ? '' : 'The map has no dependencies in this time range.',
+          policy: model,
+          policyNote: note
+        });
+        download(map.fileBase + '.pdf', bytes, 'application/pdf');
+      });
+    }
+
+    // Export > Print: draws the policy into the tab even while it is closed, so that one printout holds the map and
+    // the policy. Returns false when there is no policy to print (All applications, a search running or failed,
+    // or a draft still loading).
+    function preparePrint() {
+      var ctx = getContext();
+      if (ctx.loading || ctx.failed || !ctx.app || ctx.app === ALL) return false;
+      var r = current(true);
+      if (!r.ready) return false;
+      st.cur = r.cur;
+      try { draw(r.cur); } catch (e) { return false; }
+      return true;
     }
 
     // ---------- rendering ----------
@@ -849,6 +1006,7 @@ define(['./hs_adm_policy_core'], function (core) {
         '<span class="hsp-grow"></span>' +
         '<button class="hsp-btn primary" data-act="save"' + (st.saving ? ' disabled' : '') + '>' + (st.saving ? 'Saving...' : 'Save draft') + '</button>' +
         '<button class="hsp-btn" data-act="dl-yaml" data-where="bar" title="Download the policy as YAML (more formats under Export)">Download YAML</button>' +
+        '<button class="hsp-btn" data-act="pdf" title="Download one PDF with the map and this policy">PDF report</button>' +
         '<button class="hsp-btn" data-act="rebuild">Rebuild from map</button>' +
         '<button class="hsp-btn" data-act="discard"' + (!cur.record && !cur.dirty ? ' disabled' : '') + '>' +
         (cur.record ? 'Delete draft' : 'Discard changes') + '</button>' +
@@ -1085,6 +1243,8 @@ define(['./hs_adm_policy_core'], function (core) {
       // While the tab is hidden, the NOG lookup and the draft still load, so Policy YAML on the map works at once.
       update: function () { st.stale = true; if (st.visible) refresh(); else current(false); },
       downloadYaml: downloadYaml,
+      downloadReport: downloadReport,
+      preparePrint: preparePrint,
       // Opening the tab tries again what failed while it was closed: the NOG lookup and the draft.
       show: function () {
         st.visible = true;

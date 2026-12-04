@@ -1,6 +1,6 @@
 # Changelog
 
-## hypershield_adm 1.1.0 (build 12), hs-goflow2 1.0.1
+## hypershield_adm 1.1.0 (build 13), hs-goflow2 1.0.1
 
 ### Added
 
@@ -15,11 +15,18 @@
 * A `namespace` column in the `hs_nog_members` lookup, filled from the REST API or from the CSV export.
 * `export_nogs.sh` writes a fourth CSV column, `namespace`.
 
+**PDF report**
+* A PDF report button on the map toolbar and in the Policy tab. It downloads one PDF with the map and the application's policy, written in the browser by the new `hs_adm_pdf.js`:
+  * Page 1: the map, the legend and the page numbers of the sections.
+  * Then the policy: summary, checks, the rules table with every port, the catch-all row and the proposed NOGs.
+  * An appendix with the YAML request body.
+* Splunk's own Export ‣ Export PDF cannot render ADM Map, because Splunk builds that PDF on the server without the dashboard's JavaScript.
+
 **Map**
 * Hide details and Show details buttons, plus a × in the Details panel, so the map can use the full width. The browser remembers the choice.
 * SVG and PNG downloads of the map as drawn. The file name and title give the application, VRF and time range.
 * A Policy YAML button that opens the Policy tab and downloads the application's policy.
-* A print layout for Export ‣ Print. On the map it prints only the map, on one landscape page, in the screen colours, under a heading with the application, VRF and time range. On the Policy tab it prints every port, every check, and the catch-all row once.
+* A print layout for Export ‣ Print. The map prints on the first landscape page, in the screen colours, under a heading with the application, VRF and time range. The policy follows on the next pages, with every port, every check, and the catch-all row once. With All applications, only the tab on screen prints.
 
 **Other**
 * A Download YAML button in the Policy tab's top bar.
@@ -41,7 +48,7 @@
 
 **Configuration**
 * `inputs.conf`: the context refresh sets `python.required = 3.13, 3.14` for Splunk 10.2 and later, and keeps `python.version = python3` for earlier versions. AppInspect 4.4.0 fails 1.0.0 on this (`check_scripted_inputs_python_required`).
-* `app.conf` has an `[id]` stanza with the app name and version, as AppInspect asks. The build number is 12, so browsers fetch the new static files.
+* `app.conf` has an `[id]` stanza with the app name and version, as AppInspect asks. The build number is 13, so browsers fetch the new static files.
 * `default.meta`: `sc_admin` can write the app's objects as well as `admin`, for Splunk Cloud.
 
 ### Unchanged
